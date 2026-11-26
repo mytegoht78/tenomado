@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { createTracker } from './track.js';
 import { buildRoom } from './room.js';
+import { createWalk } from './walk.js';
 
 THREE.ColorManagement.legacyMode = false;
 const $ = id => document.getElementById(id);
@@ -40,11 +41,14 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 const scene = new THREE.Scene();
 const cam = new THREE.PerspectiveCamera();
+const dolly = new THREE.Group();      // 歩くモードでカメラを載せる台（ふだんは何もしない）
+dolly.add(cam); scene.add(dolly);
 const R = buildRoom({ mobile });
 scene.add(R.root);
 
 const video = $('cam');
 const tr = createTracker({ env, video, say, onChange: syncUI });
+const walk = createWalk({ renderer, scene, cam, dolly, R, view: () => ({ W, H, d: st.dDefault }), say, overlay: $('arUI'), onState: syncWalk, restore: () => applyView() });
 
 function applyView() {
   const photo = st.outside === 'photo' && R.photo.material.map;
@@ -71,7 +75,7 @@ function render(q, h) {
   cam.position.set(0, 0, 0);
   cam.quaternion.copy(q);
   cam.updateMatrixWorld();
-  const n = 0.5, f = 20000, k = n / Math.max(4, h.z);
+  const n = cam.near = 0.5, f = cam.far = 20000, k = n / Math.max(4, h.z);
   cam.projectionMatrix.makePerspective((-W / 2 - h.x) * k, (W / 2 - h.x) * k, (H / 2 - h.y) * k, (-H / 2 - h.y) * k, n, f);
   cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
   renderer.render(scene, cam);
@@ -179,6 +183,27 @@ canvas.addEventListener('pointercancel', endPtr);
 canvas.addEventListener('wheel', e => { e.preventDefault(); tr.setDistance(tr.getDistance() * (1 + Math.sign(e.deltaY) * 0.08)); }, { passive: false });
 addEventListener('keydown', e => { if (e.key === 'c' || e.key === 'C') tr.recenter(); });
 
+/* ---------- 歩いて入る（外カメラ・WebXR） ---------- */
+function syncWalk() {
+  $('passBtn').setAttribute('aria-pressed', String(walk.pass));
+  $('passBtn').querySelector('span').textContent = walk.pass ? '部屋に戻る' : '現実を見る';
+  $('dock').hidden = walk.active;
+  // 歩くモード中は重ねて表示する部分（arUI）の中しか見えないので、お知らせもそこへ移す
+  if (walk.active && toast.parentNode !== $('arUI')) $('arUI').prepend(toast);
+  if (!walk.active && toast.parentNode !== document.body) document.body.append(toast);
+}
+walk.supported().then(ok => { $('walkBtn').hidden = !ok; $('walkNote').hidden = ok; });
+$('walkBtn').onclick = () => { closeSheet(); $('walkIntro').hidden = false; };
+$('walkNo').onclick = () => { $('walkIntro').hidden = true; };
+$('walkGo').onclick = async () => {
+  $('walkIntro').hidden = true;
+  if (tr.faceOn) tr.stopFace();       // 内カメラと外カメラは同時に使えない
+  await walk.start();
+};
+$('passBtn').onclick = () => walk.setPass(!walk.pass);
+$('arCenterBtn').onclick = () => walk.recenter();
+$('arEndBtn').onclick = () => walk.end();
+
 /* ---------- はじめの案内 ---------- */
 function begin(withCam) {
   $('intro').hidden = true; st.seenIntro = true; save();
@@ -199,11 +224,11 @@ $('intro').hidden = false;    // 毎回、持ち方の案内から始める（�
 
 const clock = new THREE.Clock();
 let elapsed = 0;
-(function loop(t) {
+renderer.setAnimationLoop(t => {
   const dt = Math.min(clock.getDelta(), 0.1);
   elapsed += dt;
-  const { q, h } = tr.update(t, dt);
   R.update(dt, elapsed);
+  if (walk.active) { walk.frame(); renderer.render(scene, cam); return; }
+  const { q, h } = tr.update(t, dt);
   render(q, h);
-  requestAnimationFrame(loop);
-})(performance.now());
+});

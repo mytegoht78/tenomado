@@ -1,5 +1,5 @@
-// スマホの向き（ジャイロ）と、スマホから見た目の位置（インカメラ）を測る。
-// 目は部屋の中で動かないとみなし、スマホの向き q と「画面から見た目の位置」h だけで窓を描く。
+// スマホの向き（ジャイロ）と、顔とスマホの距離（インカメラ）を測る。
+// 向いた方向がそのまま見え、顔に近づけるほど広く見える（目は常に画面の正面にあるとみなす）。
 import * as THREE from 'three';
 
 const abs = p => new URL(p, location.href).href;
@@ -17,7 +17,7 @@ export function createTracker({ env, video, say, onChange }) {
   const q = new THREE.Quaternion();         // 部屋の中での画面の向き
   const sensor = { available: false, have: false, angle: 0 };
   const manual = { yaw: 0, pitch: 0, d: null };   // PCなどセンサーがないとき
-  const face = { on: false, starting: false, lm: null, lastT: -1, last: 0, rel: new THREE.Vector3(0, 0, 30), off: { x: 0, y: 0 }, cal: null, samples: [], raw: 0 };
+  const face = { on: false, starting: false, lm: null, lastT: -1, last: 0, cal: null, samples: [], raw: 0, zs: null };
   const h = new THREE.Vector3(0, 0, 30);    // 画面中心から見た目の位置（cm, 画面の座標）
 
   /* ---------- 向き ---------- */
@@ -62,17 +62,6 @@ export function createTracker({ env, video, say, onChange }) {
   function getDistance() { return manual.d ?? env().dDefault; }
 
   /* ---------- 顔 ---------- */
-  function camOffset() {
-    const { W, H, mobile } = env();
-    if (!mobile) return { x: 0, y: H / 2 + 1 };
-    const m = 0.6;
-    switch (screenAngle()) {
-      case 90: return { x: -W / 2 - m, y: 0 };
-      case 270: return { x: W / 2 + m, y: 0 };
-      case 180: return { x: 0, y: -H / 2 - m };
-      default: return { x: 0, y: H / 2 + m };
-    }
-  }
   let token = null;
   async function startFace() {
     if (face.on || face.starting) return;
@@ -97,7 +86,7 @@ export function createTracker({ env, video, say, onChange }) {
         face.lm = lm || await V.FaceLandmarker.createFromOptions(fileset, opts('CPU'));
       }
       if (gone()) return;
-      face.on = true; face.starting = false; face.cal = null; face.samples = [];
+      face.on = true; face.starting = false; face.cal = null; face.samples = []; face.zs = null;
       say('スマホを顔に近づけたり離したりしてみてください。');
       onChange && onChange('face');
     } catch (err) {
@@ -138,9 +127,15 @@ export function createTracker({ env, video, say, onChange }) {
     if (gap < 4) return;
     const fpx = (Math.max(vw, vh) / 2) / Math.tan((env().mobile ? 68 : 63) * Math.PI / 360);
     const dist = Math.min(100, Math.max(8, fpx * (lm[468] ? EYE_GAP_CM : 9.0) / gap));
-    const cxn = (L.x + R.x) / 2 - 0.5, cyn = (L.y + R.y) / 2 - 0.5;
-    face.rel.set(-(cxn * vw) / fpx * dist, -(cyn * vh) / fpx * dist, dist);   // カメラから見た目の位置
-    face.off = camOffset(); face.raw = dist;
+    face.raw = dist;
+    // 顔は「スマホとの距離」だけに使う（上下左右のずれは使わない: 向きはジャイロに任せ、手ブレも拾わない）
+    // 小さな揺れはほぼ無視し、はっきり近づけた・離したときだけ素早く追う
+    if (face.zs == null) face.zs = dist;
+    else {
+      const r = Math.abs(dist - face.zs) / face.zs;
+      const a = r < 0.04 ? 0.015 : Math.min(0.6, 0.1 + (r - 0.04) * 4);
+      face.zs += (dist - face.zs) * a;
+    }
     // 距離の推定は機種（カメラの画角）や人（目の間隔）でずれるので、
     // 最初の数回の平均を「カメラなしのときの距離」に合わせる倍率を決める
     if (face.cal == null) {
@@ -155,12 +150,12 @@ export function createTracker({ env, video, say, onChange }) {
   const faceActive = () => face.on && performance.now() - face.last < LOST_MS;
 
   /* ---------- 毎フレーム ---------- */
-  const tgt = new THREE.Vector3(), qm = new THREE.Quaternion();
+  const tgt = new THREE.Vector3();
   function update(t, dt) {
     trackFace(t);
-    if (faceActive() && face.cal != null) tgt.copy(face.rel).multiplyScalar(face.cal).add(v.set(face.off.x, face.off.y, 0));
+    if (faceActive() && face.cal != null) tgt.set(0, 0, face.zs * face.cal);
     else tgt.set(0, 0, getDistance());
-    const a = (faceActive() && face.cal != null) ? 0.35 : Math.min(1, dt * 4);
+    const a = Math.min(1, dt * 8);
     h.lerp(tgt, a);
     if (sensor.have) q.copy(yawFix).multiply(raw);
     else q.setFromEuler(eul.set(manual.pitch, manual.yaw, 0, 'YXZ'));
@@ -170,6 +165,6 @@ export function createTracker({ env, video, say, onChange }) {
   return {
     update, recenter, drag, setDistance, getDistance, startFace, stopFace,
     get sensor() { return sensor.available; }, get faceOn() { return face.on || face.starting; }, get faceActive() { return faceActive(); },
-    get faceInfo() { return faceActive() ? `カメラの推定 ${face.raw.toFixed(0)} cm → 使用 ${(face.raw * (face.cal || 1)).toFixed(0)} cm` : ''; },
+    get faceInfo() { return faceActive() ? `カメラの推定 ${face.raw.toFixed(0)} cm → 使用 ${((face.zs || face.raw) * (face.cal || 1)).toFixed(0)} cm相当` : ''; },
   };
 }

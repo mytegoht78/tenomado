@@ -12,7 +12,8 @@ const mobile = matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad/i
 const KEY = 'tenomado.v1';
 const DEF = {
   cmPerPx: mobile ? 2.54 / 160 : 34 / Math.max(800, screen.width || 1440),
-  dDefault: mobile ? 30 : 55, outside: 'garden', showRoom: true, photoYaw: 0, seenIntro: false,
+  dDefault: mobile ? 10 : 30,   // 見える広さ（目と画面の距離に相当。小さいほど広い）
+  outside: 'garden', showRoom: true, photoYaw: 0, seenIntro: false,
 };
 const st = { ...DEF };
 try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* 保存なしで動く */ }
@@ -113,9 +114,9 @@ function syncUI() {
   $('photoBox').hidden = st.outside !== 'photo';
   $('roomSw').setAttribute('aria-checked', String(st.showRoom));
   $('rYaw').value = st.photoYaw; $('rYawO').textContent = `${st.photoYaw}°`;
-  $('rD').value = st.dDefault; $('rDO').textContent = `${st.dDefault} cm`;
+  $('rD').value = st.dDefault; $('rDO').textContent = `${st.dDefault} cm相当`;
   $('howto').textContent = tr.sensor
-    ? 'スマホを向けた方向の部屋が見えます。1本指で横になぞると部屋が回り、2回タップで今の向きが正面になります。カメラを使っているときは、そのときの顔との距離が「カメラなし」と同じ見え方の基準になります。'
+    ? 'スマホを向けた方向の部屋が見えます。1本指で横になぞると部屋が回り、2回タップで今の向きが正面になります。カメラを使うときは、使い始めた（または正面を押した）ときの顔との距離で「見える広さ」の設定どおりに見え、そこから近づけると広く、離すと狭くなります。'
     : 'この端末には傾きセンサーがないので、ドラッグで見回し、ホイールで窓との距離を変えます。';
 }
 
@@ -186,8 +187,8 @@ function begin(withCam) {
   else say(tr.sensor ? 'スマホを持ったまま、ぐるりと見回してください' : 'ドラッグで見回せます');
   tr.recenter(true);
 }
-$('introCam').onclick = () => begin(true);
 $('introGo').onclick = () => begin(false);
+$('introCam').onclick = () => begin(true);
 $('helpBtn').onclick = () => { closeSheet(); $('intro').hidden = false; };
 
 /* ---------- 開始 ---------- */

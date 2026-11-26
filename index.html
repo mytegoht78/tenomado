@@ -143,7 +143,7 @@
     <button type="button" role="switch" id="roomSw" aria-checked="true" aria-label="部屋を表示"></button>
   </div>
   <h3>調整</h3>
-  <label class="range"><span>カメラなしのときの、目と画面の距離<output id="rDO"></output></span><input type="range" id="rD" min="10" max="70" step="1"></label>
+  <label class="range"><span>見える広さ（小さいほど広く見える）<output id="rDO"></output></span><input type="range" id="rD" min="4" max="60" step="1"></label>
   <label class="range"><span>画面の横幅（実寸に近いほど自然）<output id="rWO"></output></span><input type="range" id="rW" step="0.1"></label>
   <div class="row"><button type="button" class="btn" id="resetBtn">初期値に戻す</button><button type="button" class="btn" id="helpBtn">使い方</button></div>
   <p class="hint" id="howto"></p>
@@ -158,11 +158,11 @@
     <ul>
       <li>あなたは和室の真ん中に座っています。スマホを向けたところだけが、その部屋につながります。</li>
       <li>いま正面に向けている方向が、縁側と庭の方向になります。</li>
-      <li>カメラを使うと、スマホを顔に近づけるほど窓が広く見えます。</li>
+      <li>カメラも使うと、スマホを顔に近づけるほど広く見えます（あとから「顔で近づく」でも切り替えられます）。</li>
     </ul>
     <div class="actions">
-      <button type="button" class="primary" id="introCam">カメラも使って始める</button>
-      <button type="button" class="ghost" id="introGo">カメラなしで始める</button>
+      <button type="button" class="primary" id="introGo">始める</button>
+      <button type="button" class="ghost" id="introCam">カメラも使って始める</button>
     </div>
     <p class="note">カメラの映像と写真は、この端末の外に送りません。</p>
   </div>

@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!-- 外部への通信をブラウザに禁止させる（自分のサーバーのファイルと、ページ内の data:/blob: だけ許可） -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0a0b10">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232a2018'/%3E%3Cpath d='M14 50c0-8 4-12 10-14l-2-20c0-3 4-3 4 0l2 14 2-18c0-3 4-3 4 0l-1 18 4-14c1-3 4-2 4 1l-4 16 6-8c2-2 5 0 3 2l-8 12c-2 6-6 11-14 11z' fill='%23e8c9a0'/%3E%3Crect x='26' y='20' width='22' height='30' rx='3' fill='%23cfe6f5' stroke='%23a07a52' stroke-width='3'/%3E%3Cpath d='M28 42h18v6H28z' fill='%23bcb47a'/%3E%3C/svg%3E">
+<title>手のひらの窓</title>
+<style>
+  :root {
+    --bg: #0a0b10;
+    --glass: rgba(20, 22, 30, .78);
+    --glass-solid: rgba(18, 20, 27, .92);
+    --glass-2: rgba(255, 255, 255, .07);
+    --line: rgba(255, 255, 255, .12);
+    --fg: #f3f1ec;
+    --dim: #a7a9b4;
+    --accent: #f0b46a;
+    --accent-ink: #2a1a06;
+    --sans: "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", "Meiryo", system-ui, sans-serif;
+    --serif: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+    --safe-b: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-family: var(--sans); overflow: hidden; overscroll-behavior: none; }
+  canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  button { font: inherit; color: inherit; }
+  button:focus-visible, label:focus-within, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  #dock {
+    position: fixed; left: 50%; bottom: calc(14px + var(--safe-b)); transform: translateX(-50%);
+    display: flex; gap: 2px; padding: 6px; border-radius: 22px; background: var(--glass); border: 1px solid var(--line);
+    backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    box-shadow: 0 10px 30px rgba(0,0,0,.35); transition: opacity .35s, transform .35s; z-index: 5;
+  }
+  #dock button {
+    width: 68px; height: 54px; border: 0; border-radius: 16px; background: transparent; cursor: pointer; position: relative;
+    display: grid; place-items: center; align-content: center; gap: 3px; color: var(--dim); font-size: 11px; letter-spacing: .04em;
+  }
+  #dock button svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  #dock button:hover { background: var(--glass-2); color: var(--fg); }
+  #dock button[aria-pressed="true"], #dock button[aria-expanded="true"] { color: var(--accent); }
+  #faceBtn::after { content: ""; position: absolute; top: 8px; right: 16px; width: 7px; height: 7px; border-radius: 50%; background: transparent; }
+  #faceBtn[aria-pressed="true"]::after { background: #c9a36a; }
+  #faceBtn.live[aria-pressed="true"]::after { background: #6ad08a; box-shadow: 0 0 6px #6ad08a; }
+  body.ui-hidden #dock { opacity: 0; transform: translate(-50%, 12px); pointer-events: none; }
+
+  #sheet {
+    position: fixed; left: 50%; bottom: calc(84px + var(--safe-b)); transform: translateX(-50%);
+    width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 110px - var(--safe-b)); overflow: auto;
+    background: var(--glass-solid); border: 1px solid var(--line); border-radius: 18px;
+    backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); box-shadow: 0 16px 40px rgba(0,0,0,.4);
+    padding: 14px 16px 16px; z-index: 6; animation: rise .22s ease;
+  }
+  @keyframes rise { from { opacity: 0; transform: translate(-50%, 10px); } }
+  #sheet header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  #sheet h2 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: .08em; }
+  #sheet h3 { font-size: 11px; font-weight: 600; color: var(--dim); letter-spacing: .12em; margin: 16px 0 8px; }
+  .x { width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--glass-2); cursor: pointer; display: grid; place-items: center; }
+  .x svg { width: 14px; height: 14px; stroke: var(--fg); stroke-width: 2; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(0,0,0,.25); }
+  .seg button { border: 0; background: transparent; border-radius: 9px; padding: 9px 0; font-size: 13px; cursor: pointer; color: var(--dim); }
+  .seg button[aria-pressed="true"] { background: rgba(255,255,255,.14); color: var(--fg); }
+  .file { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 10px; padding: 11px; border-radius: 12px; border: 1px dashed rgba(255,255,255,.25); cursor: pointer; font-size: 13px; }
+  .file svg { width: 20px; height: 20px; stroke: var(--accent); fill: none; stroke-width: 1.7; }
+  .opt { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .opt b { font-size: 14px; font-weight: 600; display: block; }
+  .opt small { font-size: 11px; color: var(--dim); line-height: 1.5; display: block; margin-top: 2px; }
+  [role="switch"] { flex: none; width: 48px; height: 28px; border-radius: 14px; border: 0; cursor: pointer; position: relative; background: rgba(255,255,255,.18); transition: background .2s; }
+  [role="switch"]::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .2s; }
+  [role="switch"][aria-checked="true"] { background: var(--accent); }
+  [role="switch"][aria-checked="true"]::after { transform: translateX(20px); }
+  .range { display: grid; gap: 6px; margin: 12px 0; }
+  .range span { display: flex; justify-content: space-between; font-size: 12px; color: var(--dim); }
+  .range output { color: var(--fg); font-variant-numeric: tabular-nums; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; background: transparent; margin: 0; }
+  input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: rgba(255,255,255,.2); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--fg); margin-top: -8px; }
+  input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(255,255,255,.2); }
+  input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--fg); border: 0; }
+  .hint { font-size: 11px; color: var(--dim); margin: 10px 0 0; line-height: 1.6; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .btn { border: 1px solid var(--line); background: var(--glass-2); border-radius: 10px; padding: 9px 14px; cursor: pointer; font-size: 13px; }
+
+  #toast {
+    position: fixed; top: calc(14px + env(safe-area-inset-top, 0px)); left: 50%; transform: translate(-50%, -8px);
+    max-width: min(520px, calc(100vw - 32px)); padding: 9px 16px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line);
+    font-size: 13px; line-height: 1.5; text-align: center; opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s; z-index: 8;
+  }
+  #toast.on { opacity: 1; transform: translate(-50%, 0); }
+  #cam { position: fixed; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+  #intro { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; background: radial-gradient(ellipse at center, rgba(10,11,16,.35), rgba(10,11,16,.8)); z-index: 10; }
+  #intro .box { width: min(420px, 100%); padding: 28px 24px 22px; border-radius: 24px; text-align: center; background: var(--glass-solid); border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0,0,0,.5); }
+  #intro h1 { font-family: var(--serif); font-weight: 500; font-size: 28px; letter-spacing: .24em; margin: 4px 0 6px; padding-left: .24em; }
+  #intro .lead { color: var(--dim); font-size: 13px; margin: 0 0 18px; letter-spacing: .06em; }
+  #intro ul { list-style: none; padding: 0; margin: 0 0 22px; text-align: left; display: grid; gap: 10px; font-size: 13px; line-height: 1.6; }
+  #intro li { display: flex; gap: 10px; }
+  #intro li::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-top: .6em; }
+  #intro .actions { display: grid; gap: 8px; }
+  .primary { border: 0; border-radius: 14px; padding: 13px; font-size: 15px; font-weight: 600; background: var(--accent); color: var(--accent-ink); cursor: pointer; }
+  .ghost { border: 1px solid var(--line); border-radius: 14px; padding: 12px; font-size: 14px; background: transparent; cursor: pointer; }
+  #intro .note { font-size: 11px; color: var(--dim); margin: 14px 0 0; line-height: 1.6; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="まわりの和室"></canvas>
+<video id="cam" playsinline muted></video>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<nav id="dock" aria-label="操作">
+  <button type="button" id="centerBtn">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4"/><circle cx="12" cy="12" r="1.5"/></svg>正面</button>
+  <button type="button" id="faceBtn" aria-pressed="false">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="11" r="6.5"/><path d="M9.5 10h.01M14.5 10h.01M9.5 13.5c1.4 1.2 3.6 1.2 5 0"/><path d="M5 20h14"/></svg>顔で近づく</button>
+  <button type="button" id="sceneBtn" aria-expanded="false" aria-controls="sheet">
+    <svg viewBox="0 0 24 24"><path d="M3 18l5-6 4 4 3-3 6 5"/><circle cx="16" cy="7" r="2"/><rect x="2.5" y="3.5" width="19" height="17" rx="2"/></svg>景色</button>
+  <button type="button" id="fsBtn">
+    <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>全画面</button>
+</nav>
+
+<section id="sheet" hidden aria-label="景色と調整">
+  <header><h2>景色</h2><button type="button" class="x" id="sheetX" aria-label="閉じる"><svg viewBox="0 0 14 14"><path d="M2 2l10 10M12 2L2 12"/></svg></button></header>
+  <h3>縁側の外の景色</h3>
+  <div class="seg" id="outSeg" role="group" aria-label="外の景色">
+    <button type="button" data-v="garden">庭</button><button type="button" data-v="photo">360°写真</button>
+  </div>
+  <div id="photoBox" hidden>
+    <label class="range"><span>写真の向き<output id="rYawO"></output></span><input type="range" id="rYaw" min="0" max="359" step="1"></label>
+  </div>
+  <label class="file">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="3.5" ry="8.5"/><path d="M3.5 12h17"/></svg>
+    360°写真を選ぶ（横:縦＝2:1の画像）
+    <input type="file" id="photoFile" accept="image/*" hidden>
+  </label>
+  <div class="opt">
+    <div><b>部屋を表示</b><small>消すと、360°写真や庭だけを窓から覗けます。</small></div>
+    <button type="button" role="switch" id="roomSw" aria-checked="true" aria-label="部屋を表示"></button>
+  </div>
+  <h3>調整</h3>
+  <label class="range"><span>カメラなしのときの、目と画面の距離<output id="rDO"></output></span><input type="range" id="rD" min="10" max="70" step="1"></label>
+  <label class="range"><span>画面の横幅（実寸に近いほど自然）<output id="rWO"></output></span><input type="range" id="rW" step="0.1"></label>
+  <div class="row"><button type="button" class="btn" id="resetBtn">初期値に戻す</button><button type="button" class="btn" id="helpBtn">使い方</button></div>
+  <p class="hint" id="howto"></p>
+  <p class="hint">写真はこの端末の中だけで使い、外には送りません（ページを閉じると消えます）。</p>
+</section>
+
+<div id="intro" hidden>
+  <div class="box" role="dialog" aria-labelledby="introTitle">
+    <h1 id="introTitle">手のひらの窓</h1>
+    <p class="lead">あなたのまわりに、もうひとつの部屋を。</p>
+    <ul>
+      <li>あなたは和室の真ん中に座っています。スマホを向けたところだけが、その部屋につながります。</li>
+      <li>いま正面に向けている方向が、縁側と庭の方向になります。</li>
+      <li>カメラを使うと、スマホを顔に近づけるほど窓が広く見えます。</li>
+    </ul>
+    <div class="actions">
+      <button type="button" class="primary" id="introCam">カメラも使って始める</button>
+      <button type="button" class="ghost" id="introGo">カメラなしで始める</button>
+    </div>
+    <p class="note">カメラの映像と写真は、この端末の外に送りません。</p>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js" } }
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -115,12 +115,12 @@ function syncUI() {
   $('rYaw').value = st.photoYaw; $('rYawO').textContent = `${st.photoYaw}°`;
   $('rD').value = st.dDefault; $('rDO').textContent = `${st.dDefault} cm`;
   $('howto').textContent = tr.sensor
-    ? 'スマホを向けた方向の部屋が見えます。1本指で横になぞると部屋が回り、2回タップで今の向きが正面になります。'
+    ? 'スマホを向けた方向の部屋が見えます。1本指で横になぞると部屋が回り、2回タップで今の向きが正面になります。カメラを使っているときは、そのときの顔との距離が「カメラなし」と同じ見え方の基準になります。'
     : 'この端末には傾きセンサーがないので、ドラッグで見回し、ホイールで窓との距離を変えます。';
 }
-setInterval(() => { $('faceBtn').classList.toggle('live', tr.faceActive); }, 300);
 
 const sheet = $('sheet');
+setInterval(() => { $('faceBtn').classList.toggle('live', tr.faceActive); if (!sheet.hidden) $('faceInfo').textContent = tr.faceInfo; }, 300);
 const openSheet = () => { sheet.hidden = !sheet.hidden; $('sceneBtn').setAttribute('aria-expanded', String(!sheet.hidden)); showUI(); };
 const closeSheet = () => { sheet.hidden = true; $('sceneBtn').setAttribute('aria-expanded', 'false'); };
 $('sceneBtn').onclick = openSheet;

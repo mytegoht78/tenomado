@@ -17,7 +17,7 @@ export function createTracker({ env, video, say, onChange }) {
   const q = new THREE.Quaternion();         // 部屋の中での画面の向き
   const sensor = { available: false, have: false, angle: 0 };
   const manual = { yaw: 0, pitch: 0, d: null };   // PCなどセンサーがないとき
-  const face = { on: false, starting: false, lm: null, lastT: -1, last: 0, t: new THREE.Vector3(0, 0, 30), found: false };
+  const face = { on: false, starting: false, lm: null, lastT: -1, last: 0, rel: new THREE.Vector3(0, 0, 30), off: { x: 0, y: 0 }, cal: null, samples: [], raw: 0 };
   const h = new THREE.Vector3(0, 0, 30);    // 画面中心から見た目の位置（cm, 画面の座標）
 
   /* ---------- 向き ---------- */
@@ -46,7 +46,8 @@ export function createTracker({ env, video, say, onChange }) {
       const yaw = Math.atan2(-v.x, -v.z);
       yawFix.setFromAxisAngle(Y, -yaw);
     } else { manual.yaw = 0; manual.pitch = 0; }
-    if (!silent) say('いま向いている方向を正面にしました。');
+    if (faceActive()) { face.cal = null; face.samples = []; }    // 距離の基準も今の位置で取り直す
+    if (!silent) say(faceActive() ? 'いまの向きを正面に、いまの距離を基準にしました。' : 'いま向いている方向を正面にしました。');
   }
 
   // センサーがないとき（PC）: ドラッグで見回す
@@ -96,7 +97,7 @@ export function createTracker({ env, video, say, onChange }) {
         face.lm = lm || await V.FaceLandmarker.createFromOptions(fileset, opts('CPU'));
       }
       if (gone()) return;
-      face.on = true; face.starting = false; face.found = false;
+      face.on = true; face.starting = false; face.cal = null; face.samples = [];
       say('スマホを顔に近づけたり離したりしてみてください。');
       onChange && onChange('face');
     } catch (err) {
@@ -137,8 +138,19 @@ export function createTracker({ env, video, say, onChange }) {
     if (gap < 4) return;
     const fpx = (Math.max(vw, vh) / 2) / Math.tan((env().mobile ? 68 : 63) * Math.PI / 360);
     const dist = Math.min(100, Math.max(8, fpx * (lm[468] ? EYE_GAP_CM : 9.0) / gap));
-    const cxn = (L.x + R.x) / 2 - 0.5, cyn = (L.y + R.y) / 2 - 0.5, off = camOffset();
-    face.t.set(off.x - (cxn * vw) / fpx * dist, off.y - (cyn * vh) / fpx * dist, dist);
+    const cxn = (L.x + R.x) / 2 - 0.5, cyn = (L.y + R.y) / 2 - 0.5;
+    face.rel.set(-(cxn * vw) / fpx * dist, -(cyn * vh) / fpx * dist, dist);   // カメラから見た目の位置
+    face.off = camOffset(); face.raw = dist;
+    // 距離の推定は機種（カメラの画角）や人（目の間隔）でずれるので、
+    // 最初の数回の平均を「カメラなしのときの距離」に合わせる倍率を決める
+    if (face.cal == null) {
+      face.samples.push(dist);
+      if (face.samples.length >= 10) {
+        const m = face.samples.slice().sort((a, b) => a - b)[5];
+        face.cal = env().dDefault / m;
+        say('いまの距離を基準にしました。近づけると広く、離すと狭く見えます。');
+      }
+    }
   }
   const faceActive = () => face.on && performance.now() - face.last < LOST_MS;
 
@@ -146,9 +158,9 @@ export function createTracker({ env, video, say, onChange }) {
   const tgt = new THREE.Vector3(), qm = new THREE.Quaternion();
   function update(t, dt) {
     trackFace(t);
-    if (faceActive()) tgt.copy(face.t);
+    if (faceActive() && face.cal != null) tgt.copy(face.rel).multiplyScalar(face.cal).add(v.set(face.off.x, face.off.y, 0));
     else tgt.set(0, 0, getDistance());
-    const a = faceActive() ? 0.35 : Math.min(1, dt * 4);
+    const a = (faceActive() && face.cal != null) ? 0.35 : Math.min(1, dt * 4);
     h.lerp(tgt, a);
     if (sensor.have) q.copy(yawFix).multiply(raw);
     else q.setFromEuler(eul.set(manual.pitch, manual.yaw, 0, 'YXZ'));
@@ -158,5 +170,6 @@ export function createTracker({ env, video, say, onChange }) {
   return {
     update, recenter, drag, setDistance, getDistance, startFace, stopFace,
     get sensor() { return sensor.available; }, get faceOn() { return face.on || face.starting; }, get faceActive() { return faceActive(); },
+    get faceInfo() { return faceActive() ? `カメラの推定 ${face.raw.toFixed(0)} cm → 使用 ${(face.raw * (face.cal || 1)).toFixed(0)} cm` : ''; },
   };
 }

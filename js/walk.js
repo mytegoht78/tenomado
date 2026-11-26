@@ -4,7 +4,7 @@
 //             'pass' は外カメラの映像の上に空間の一部（生き物など）を重ねる。
 
 export function createWalk({ renderer, scene, cam, dolly, space, view, say, overlay, onState, restore }) {
-  let session = null, floor = false, pass = false, S = null, lights = [], points = [], fogNear = 0, fogFar = 0;
+  let session = null, floor = false, pass = false, S = null, lights = [], points = [], sprites = [], fogNear = 0, fogFar = 0;
 
   async function supported() {
     try { return !!(navigator.xr && await navigator.xr.isSessionSupported('immersive-ar')); } catch (e) { return false; }
@@ -44,6 +44,8 @@ export function createWalk({ renderer, scene, cam, dolly, space, view, say, over
       // 泡や粒（Points）の大きさも見た目の座標で決まるので、そのままだと100倍に見える
       points = []; S.root.traverse(o => { const m = o.isPoints && o.material; if (m && m.sizeAttenuation && !points.some(([x]) => x === m)) points.push([m, m.size]); });
       points.forEach(([m, sz]) => { m.size = sz / 100; });
+      // 板状の光（Sprite）も同じ。大きさを100分の1にしないと、クラゲの光などが画面いっぱいに広がる
+      sprites = []; S.root.traverse(o => { if (o.isSprite) { sprites.push([o, o.scale.clone()]); o.scale.multiplyScalar(0.01); } });
       pass = false; S.root.visible = true;
       S.onAR && S.onAR(true);
       restore(); scaleFog();
@@ -64,6 +66,7 @@ export function createWalk({ renderer, scene, cam, dolly, space, view, say, over
     cam.near = 0.5; cam.far = 20000;
     lights.forEach(([l, d]) => { l.distance = d; });
     points.forEach(([m, sz]) => { m.size = sz; }); points = [];
+    sprites.forEach(([o, sc]) => o.scale.copy(sc)); sprites = [];
     if (S) { S.root.visible = true; S.onAR && S.onAR(false); }
     unscaleFog(); pass = false; restore();
     overlay.hidden = true;

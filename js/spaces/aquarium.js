@@ -209,16 +209,16 @@ export function build({ mobile }) {
   /* ---------- クラゲ ---------- */
   const jellyMat = (col) => new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-    uniforms: { col: { value: new THREE.Color(col) }, uTime },
+    uniforms: { col: { value: new THREE.Color(col) }, uTime, uFade: { value: 1 } },
     vertexShader: `varying vec3 vN; varying vec3 vV; varying float vY;
       void main(){ vec4 mv = modelViewMatrix * vec4(position,1.); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vY = position.y; gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `uniform vec3 col; uniform float uTime; varying vec3 vN; varying vec3 vV; varying float vY;
+    fragmentShader: `uniform vec3 col; uniform float uTime; uniform float uFade; varying vec3 vN; varying vec3 vV; varying float vY;
       void main(){
         float f = 1. - abs(dot(normalize(vN), normalize(vV)));
         float a = 0.08 + pow(f, 2.2) * 0.85;
         float ring = smoothstep(0.08, 0.0, abs(vY - 0.35)) * 0.35;   // 内側の輪
         vec3 c = col * (a + ring) + vec3(1.) * pow(f, 6.) * 0.25;
-        gl_FragColor = vec4(c, 1.);
+        gl_FragColor = vec4(c * uFade, 1.);
       }`,
   });
   const JN = mobile ? 12 : 16, TN = 10, PN = 11;
@@ -237,7 +237,7 @@ export function build({ mobile }) {
     const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: col, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
     core.scale.set(s * 1.4, s * 1.4, 1); core.position.y = s * 0.3; g.add(core);
     g.rotation.set((rand() - 0.5) * 0.4, 0, (rand() - 0.5) * 0.4);
-    const j = { g, bell, s, col: new THREE.Color(col), ph: rand() * 10, sp: 1.3 + rand() * 0.8, vy: 0, len: s * (2.5 + rand() * 3) };
+    const j = { g, bell, core, fade: 1, s, col: new THREE.Color(col), ph: rand() * 10, sp: 1.3 + rand() * 0.8, vy: 0, len: s * (2.5 + rand() * 3) };
     jellies.push(j); place(j, true); life.add(g);
   }
   const tPos = new Float32Array(JN * TN * (PN - 1) * 2 * 3), tCol = new Float32Array(tPos.length);
@@ -257,6 +257,11 @@ export function build({ mobile }) {
       j.g.position.x += Math.sin(t * 0.1 + j.ph) * dt * 4;
       const dx = j.g.position.x - camPos.x, dz = j.g.position.z - camPos.z;
       if (Math.hypot(dx, dz) > 1000 || j.g.position.y > 450) place(j, false);
+      // カメラのすぐそばでは、そっと離れて薄くなる（近すぎると光る傘が画面いっぱいに広がるため）
+      const dy = j.g.position.y - camPos.y, d = Math.hypot(dx, dy, dz), near = j.s * 2 + 40;
+      if (d < near && d > 0.01) { const k = (near - d) * dt * 1.5 / d; j.g.position.x += dx * k; j.g.position.y += dy * k; j.g.position.z += dz * k; }
+      j.fade = Math.min(1, Math.max(0, (d - j.s * 1.2) / (j.s * 2 + 20)));
+      j.bell.material.uniforms.uFade.value = j.fade; j.core.material.opacity = 0.55 * j.fade;
       j.g.updateMatrixWorld();
       // 触手: 傘のふちから垂れて、ゆらゆら（上に進むほど後ろに伸びる）
       for (let k = 0; k < TN; k++) {
@@ -269,7 +274,7 @@ export function build({ mobile }) {
           for (const [x, y, z, mm] of [[px, py, pz, m - 1], [nx, ny, nz, m]]) {
             v3.set(x, y, z).applyMatrix4(j.g.matrixWorld);
             tPos[w] = v3.x; tPos[w + 1] = v3.y; tPos[w + 2] = v3.z;
-            const f = (1 - mm / PN) * 0.7;
+            const f = (1 - mm / PN) * 0.7 * j.fade;
             tCol[w] = j.col.r * f; tCol[w + 1] = j.col.g * f; tCol[w + 2] = j.col.b * f;
             w += 3;
           }

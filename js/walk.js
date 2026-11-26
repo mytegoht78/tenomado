@@ -1,12 +1,10 @@
-// 歩いて入る: 外カメラと ARCore（WebXR の immersive-ar）でスマホの位置を測り、和室の中を実際に歩けるようにする。
-// 部屋は cm、WebXR は m なので、カメラを100倍した台（dolly）に載せて単位をそろえる。
-// 外カメラの映像は部屋で覆い隠す。「現実を見る」を押すと部屋を消して映像を見せる（安全確認用）。
+// 歩いて入る: 外カメラと ARCore（WebXR の immersive-ar）でスマホの位置を測り、空間の中を実際に歩けるようにする。
+// 空間は cm、WebXR は m なので、カメラを100倍した台（dolly）に載せて単位をそろえる。
+// 空間の種類: 'cover' は外カメラの映像を空間で覆い隠す（「現実を見る」で映像を出せる）。
+//             'pass' は外カメラの映像の上に空間の一部（生き物など）を重ねる。
 
-export function createWalk({ renderer, scene, cam, dolly, R, view, say, overlay, onState, restore }) {
-  let session = null, floor = false, pass = false;
-  const lights = [];
-  R.root.traverse(o => { if (o.isPointLight) lights.push([o, o.distance]); });
-  const fogNear = R.fog.near, fogFar = R.fog.far;
+export function createWalk({ renderer, scene, cam, dolly, space, view, say, overlay, onState, restore }) {
+  let session = null, floor = false, pass = false, S = null, lights = [], fogNear = 0, fogFar = 0;
 
   async function supported() {
     try { return !!(navigator.xr && await navigator.xr.isSessionSupported('immersive-ar')); } catch (e) { return false; }
@@ -14,17 +12,17 @@ export function createWalk({ renderer, scene, cam, dolly, R, view, say, overlay,
 
   function setPass(on) {
     pass = on;
-    R.root.visible = !on;
-    if (on) { scene.background = null; scene.fog = null; }
-    else { restore(); scaleFog(); }
+    if (S) S.root.visible = !on;
+    restore(); scaleFog();
     onState && onState();
   }
   // 霧と電灯の届く距離は「見た目の座標」で計算されるので、100分の1にする
   function scaleFog() { if (scene.fog && scene.fog.isFog) { scene.fog.near = fogNear / 100; scene.fog.far = fogFar / 100; } }
-  function unscaleFog() { R.fog.near = fogNear; R.fog.far = fogFar; }
+  function unscaleFog() { if (S && S.fog && S.fog.isFog) { S.fog.near = fogNear; S.fog.far = fogFar; } }
 
   async function start() {
     if (session) return;
+    S = space();
     try {
       const s = await navigator.xr.requestSession('immersive-ar', {
         requiredFeatures: ['local'], optionalFeatures: ['local-floor', 'dom-overlay'], domOverlay: { root: overlay },
@@ -35,16 +33,21 @@ export function createWalk({ renderer, scene, cam, dolly, R, view, say, overlay,
       await renderer.xr.setSession(s);
       session = s;
       s.addEventListener('end', onEnd);
+      lights = []; S.root.traverse(o => { if (o.isPointLight || o.isSpotLight) lights.push([o, o.distance]); });
+      fogNear = S.fog ? S.fog.near : 0; fogFar = S.fog ? S.fog.far : 0;
       // 床の高さ: local-floor なら y=0 が床。なければスマホを床から約125cmで構えているとみなす
       dolly.scale.setScalar(100);
       dolly.rotation.set(0, 0, 0);
-      dolly.position.set(0, floor ? -80 : 45, 0);
+      dolly.position.set(0, floor ? S.floorY : S.floorY + 125, 0);
       cam.near = 0.01; cam.far = 200;
       lights.forEach(([l, d]) => { l.distance = d / 100; });
-      pass = false; R.root.visible = true; restore(); scaleFog();
+      pass = false; S.root.visible = true;
+      S.onAR && S.onAR(true);
+      restore(); scaleFog();
       overlay.hidden = false;
       onState && onState();
-      say(floor ? '和室の中です。ゆっくり歩いてみてください。' : '和室の中です（床の高さは推定です）。ゆっくり歩いてみてください。');
+      const est = floor ? '' : '（床の高さは推定です）';
+      say(S.ar === 'pass' ? `まわりを見回してみてください${est}。` : `空間の中です${est}。ゆっくり歩いてみてください。`);
     } catch (err) {
       console.error(err);
       say(`歩くモードを始められませんでした（${(err && err.name) || 'Error'}）。`);
@@ -57,14 +60,15 @@ export function createWalk({ renderer, scene, cam, dolly, R, view, say, overlay,
     dolly.scale.setScalar(1); dolly.position.set(0, 0, 0); dolly.rotation.set(0, 0, 0);
     cam.near = 0.5; cam.far = 20000;
     lights.forEach(([l, d]) => { l.distance = d; });
-    R.root.visible = true; unscaleFog(); restore();
+    if (S) { S.root.visible = true; S.onAR && S.onAR(false); }
+    unscaleFog(); pass = false; restore();
     overlay.hidden = true;
     onState && onState();
     say('歩くモードを終えました。');
   }
   function end() { if (session) session.end().catch(() => {}); }
 
-  // いま立っている場所を部屋の真ん中に、向いている方向を庭の方向にする
+  // いま立っている場所を空間の真ん中に、向いている方向を正面にする
   function recenter() {
     const c = renderer.xr.getCamera().cameras[0];
     if (!c) return;
@@ -76,18 +80,20 @@ export function createWalk({ renderer, scene, cam, dolly, R, view, say, overlay,
     const c1 = Math.cos(-yaw), s1 = Math.sin(-yaw), x = e[12] * 100, z = e[14] * 100;
     dolly.position.x = -(c1 * x + s1 * z);
     dolly.position.z = -(-s1 * x + c1 * z);
-    say('いまの場所を部屋の真ん中にしました。');
+    say('いまの場所を真ん中にしました。');
   }
 
   // 毎フレーム: 「見える広さ」の設定に合わせて画角を作り直す（外カメラの画角より優先）
+  // 現実の映像に重ねる空間では、映像とずれないよう外カメラの画角のまま
   function frame() {
-    if (pass) return;
+    if (pass || (S && S.ar === 'pass')) return;
     const c = renderer.xr.getCamera().cameras[0];
     if (!c) return;
     const { W, H, d } = view(), n = 0.01, k = n / Math.max(3, d);
     c.projectionMatrix.makePerspective(-W / 2 * k, W / 2 * k, H / 2 * k, -H / 2 * k, n, 200);
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
   }
+  const viewCam = () => renderer.xr.getCamera().cameras[0] || null;
 
-  return { supported, start, end, recenter, frame, setPass, get active() { return !!session; }, get pass() { return pass; } };
+  return { supported, start, end, recenter, frame, setPass, viewCam, get active() { return !!session; }, get pass() { return pass; }, get space() { return S; } };
 }

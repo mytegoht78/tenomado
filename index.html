@@ -8,7 +8,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0a0b10">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232a2018'/%3E%3Cpath d='M14 50c0-8 4-12 10-14l-2-20c0-3 4-3 4 0l2 14 2-18c0-3 4-3 4 0l-1 18 4-14c1-3 4-2 4 1l-4 16 6-8c2-2 5 0 3 2l-8 12c-2 6-6 11-14 11z' fill='%23e8c9a0'/%3E%3Crect x='26' y='20' width='22' height='30' rx='3' fill='%23cfe6f5' stroke='%23a07a52' stroke-width='3'/%3E%3Cpath d='M28 42h18v6H28z' fill='%23bcb47a'/%3E%3C/svg%3E">
-<title>手のひらの窓</title>
+<title>異空間カメラ</title>
 <style>
   :root {
     --bg: #0a0b10;
@@ -65,6 +65,12 @@
   .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(0,0,0,.25); }
   .seg button { border: 0; background: transparent; border-radius: 9px; padding: 9px 0; font-size: 13px; cursor: pointer; color: var(--dim); }
   .seg button[aria-pressed="true"] { background: rgba(255,255,255,.14); color: var(--fg); }
+  .spaces { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 4px; }
+  .spaces button { border: 1px solid var(--line); background: var(--glass-2); border-radius: 14px; padding: 6px 6px 9px; cursor: pointer; text-align: left; display: grid; gap: 2px; }
+  .spaces button i { display: block; height: 54px; border-radius: 9px; margin-bottom: 5px; }
+  .spaces button b { font-size: 13px; font-weight: 600; padding: 0 3px; }
+  .spaces button small { font-size: 10px; color: var(--dim); line-height: 1.4; padding: 0 3px; }
+  .spaces button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
   .file { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 10px; padding: 11px; border-radius: 12px; border: 1px dashed rgba(255,255,255,.25); cursor: pointer; font-size: 13px; }
   .file svg { width: 20px; height: 20px; stroke: var(--accent); fill: none; stroke-width: 1.7; }
   .opt { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--line); }
@@ -122,7 +128,7 @@
 </style>
 </head>
 <body>
-<canvas id="view" aria-label="まわりの和室"></canvas>
+<canvas id="view" aria-label="まわりの空間"></canvas>
 <video id="cam" playsinline muted></video>
 <div id="toast" role="status" aria-live="polite"></div>
 
@@ -132,15 +138,21 @@
   <button type="button" id="faceBtn" aria-pressed="false">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="11" r="6.5"/><path d="M9.5 10h.01M14.5 10h.01M9.5 13.5c1.4 1.2 3.6 1.2 5 0"/><path d="M5 20h14"/></svg>顔で近づく</button>
   <button type="button" id="sceneBtn" aria-expanded="false" aria-controls="sheet">
-    <svg viewBox="0 0 24 24"><path d="M3 18l5-6 4 4 3-3 6 5"/><circle cx="16" cy="7" r="2"/><rect x="2.5" y="3.5" width="19" height="17" rx="2"/></svg>景色</button>
+    <svg viewBox="0 0 24 24"><path d="M12 3l8.5 4.5v9L12 21l-8.5-4.5v-9z"/><path d="M3.5 7.5L12 12l8.5-4.5M12 12v9"/></svg>空間</button>
   <button type="button" id="walkBtn" hidden>
-    <svg viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="2"/><path d="M10 21l2-6 3 3v3M9 11l2-3 3 1 2 3 3 1M11 8l-1 5"/></svg>歩く</button>
+    <svg viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="2"/><path d="M10 21l2-6 3 3v3M9 11l2-3 3 1 2 3 3 1M11 8l-1 5"/></svg><span>歩く</span></button>
   <button type="button" id="fsBtn">
     <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>全画面</button>
 </nav>
 
-<section id="sheet" hidden aria-label="景色と調整">
-  <header><h2>景色</h2><button type="button" class="x" id="sheetX" aria-label="閉じる"><svg viewBox="0 0 14 14"><path d="M2 2l10 10M12 2L2 12"/></svg></button></header>
+<section id="sheet" hidden aria-label="空間と調整">
+  <header><h2>空間</h2><button type="button" class="x" id="sheetX" aria-label="閉じる"><svg viewBox="0 0 14 14"><path d="M2 2l10 10M12 2L2 12"/></svg></button></header>
+  <div class="spaces" id="spaceList" role="group" aria-label="空間を選ぶ">
+    <button type="button" data-v="washitsu"><i style="background:linear-gradient(160deg,#e9dcc0,#b89a6a 55%,#6f8a5a)"></i><b>和室</b><small>縁側と庭のある八畳</small></button>
+    <button type="button" data-v="aquarium"><i style="background:radial-gradient(circle at 70% 20%,#bfefff,transparent 40%),linear-gradient(180deg,#3f9cc4,#06324a)"></i><b>水族館</b><small>クジラやクラゲが泳ぐ</small></button>
+    <button type="button" data-v="classroom"><i style="background:radial-gradient(circle at 25% 30%,#dfe6ff 0 6%,transparent 7%),linear-gradient(180deg,#1b2236,#05070c)"></i><b>夜の教室</b><small>こわい。音が出ます</small></button>
+  </div>
+  <div id="washitsuOpts">
   <h3>縁側の外の景色</h3>
   <div class="seg" id="outSeg" role="group" aria-label="外の景色">
     <button type="button" data-v="garden">庭</button><button type="button" data-v="photo">360°写真</button>
@@ -157,25 +169,27 @@
     <div><b>部屋を表示</b><small>消すと、360°写真や庭だけを窓から覗けます。</small></div>
     <button type="button" role="switch" id="roomSw" aria-checked="true" aria-label="部屋を表示"></button>
   </div>
+  </div>
+  <h3>音</h3>
+  <div class="opt">
+    <div><b>音を出す</b><small>空間ごとの音。向きや距離で聞こえ方が変わります（イヤホンだとよくわかります）。</small></div>
+    <button type="button" role="switch" id="soundSw" aria-checked="true" aria-label="音を出す"></button>
+  </div>
+  <label class="range"><span>音量<output id="rVolO"></output></span><input type="range" id="rVol" min="0" max="100" step="1"></label>
   <h3>調整</h3>
   <label class="range"><span>見える広さ（小さいほど広く見える）<output id="rDO"></output></span><input type="range" id="rD" min="4" max="60" step="1"></label>
   <label class="range"><span>画面の横幅（実寸に近いほど自然）<output id="rWO"></output></span><input type="range" id="rW" step="0.1"></label>
   <div class="row"><button type="button" class="btn" id="resetBtn">初期値に戻す</button><button type="button" class="btn" id="helpBtn">使い方</button></div>
   <p class="hint" id="howto"></p>
   <p class="hint" id="faceInfo"></p>
-  <p class="hint" id="walkNote" hidden>「歩く」（外カメラで実際に歩いて部屋に入るモード）は、この端末やブラウザでは使えません。ARCore に対応した Android の Chrome で使えます。</p>
+  <p class="hint" id="walkNote" hidden>「歩く」「現実に重ねる」（外カメラを使うモード）は、この端末やブラウザでは使えません。ARCore に対応した Android の Chrome で使えます。</p>
   <p class="hint">写真はこの端末の中だけで使い、外には送りません（ページを閉じると消えます）。</p>
 </section>
 
 <div id="walkIntro" class="modal" hidden>
   <div class="box" role="dialog" aria-labelledby="walkTitle">
-    <h2 id="walkTitle">歩いて和室に入る</h2>
-    <ul>
-      <li>外カメラで位置を測り、実際に歩くと部屋の中を移動できます。床の間や丸窓に近寄ってみてください。</li>
-      <li>画面は和室で覆われ、<b>まわりの現実は見えません</b>。家具や段差のない、広い場所でゆっくり歩いてください。</li>
-      <li>困ったら下の「現実を見る」で、いつでも外カメラの映像に切り替えられます。</li>
-      <li>はじめに立っている場所が部屋の真ん中、向いている方向が庭になります。部屋は約3.6m四方です。</li>
-    </ul>
+    <h2 id="walkTitle">歩いて空間に入る</h2>
+    <ul id="walkList"></ul>
     <div class="actions"><button type="button" class="primary" id="walkGo">入る</button><button type="button" class="ghost" id="walkNo">やめる</button></div>
     <p class="note">ARCore（Google Play 開発者サービス for AR）に対応した Android の Chrome で動きます。カメラの映像は外に送りません。</p>
   </div>
@@ -191,18 +205,18 @@
 
 <div id="intro" hidden>
   <div class="box" role="dialog" aria-labelledby="introTitle">
-    <h1 id="introTitle">手のひらの窓</h1>
-    <p class="lead">あなたのまわりに、もうひとつの部屋を。</p>
+    <h1 id="introTitle">異空間カメラ</h1>
+    <p class="lead">スマホを向けたところだけ、別の空間につながる。</p>
     <ul>
-      <li>あなたは和室の真ん中に座っています。スマホを向けたところだけが、その部屋につながります。</li>
-      <li>いま正面に向けている方向が、縁側と庭の方向になります。</li>
+      <li>あなたのまわりに、別の空間が広がっています。スマホを向けたところだけが、そこにつながります。</li>
+      <li>いま正面に向けている方向が、空間の正面になります。空間は下の「空間」から選べます。</li>
       <li>カメラも使うと、スマホを顔に近づけるほど広く見えます（あとから「顔で近づく」でも切り替えられます）。</li>
     </ul>
     <div class="actions">
       <button type="button" class="primary" id="introGo">始める</button>
       <button type="button" class="ghost" id="introCam">カメラも使って始める</button>
     </div>
-    <p class="note">カメラの映像と写真は、この端末の外に送りません。</p>
+    <p class="note">カメラの映像と写真は、この端末の外に送りません。音が出ます。</p>
   </div>
 </div>
 

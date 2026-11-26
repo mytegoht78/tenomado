@@ -344,8 +344,10 @@ export function buildRoom({ mobile }) {
   const photoMat = new THREE.MeshBasicMaterial({ fog: false, toneMapped: false });
   const photo = new THREE.Mesh(photoGeo, photoMat); photo.visible = false; root.add(photo);
 
+  const gardenSpot = new THREE.Object3D(); gardenSpot.position.set(-150, GROUND + 20, -650); outside.add(gardenSpot);   // 虫の声の場所
+
   return {
-    root, room, outside, photo,
+    root, room, outside, photo, furin, gardenSpot,
     update(dt, t) { anim.forEach(f => f(dt, t)); },
     setPhoto(tex) { if (photoMat.map) photoMat.map.dispose(); photoMat.map = tex; photoMat.needsUpdate = true; },
     background: new THREE.Color('#dbe6ee'), fog: new THREE.Fog('#dbe6ee', 800, 7000),

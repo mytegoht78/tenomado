@@ -4,7 +4,7 @@
 //             'pass' は外カメラの映像の上に空間の一部（生き物など）を重ねる。
 
 export function createWalk({ renderer, scene, cam, dolly, space, view, say, overlay, onState, restore }) {
-  let session = null, floor = false, pass = false, S = null, lights = [], fogNear = 0, fogFar = 0;
+  let session = null, floor = false, pass = false, S = null, lights = [], points = [], fogNear = 0, fogFar = 0;
 
   async function supported() {
     try { return !!(navigator.xr && await navigator.xr.isSessionSupported('immersive-ar')); } catch (e) { return false; }
@@ -41,6 +41,9 @@ export function createWalk({ renderer, scene, cam, dolly, space, view, say, over
       dolly.position.set(0, floor ? S.floorY : S.floorY + 125, 0);
       cam.near = 0.01; cam.far = 200;
       lights.forEach(([l, d]) => { l.distance = d / 100; });
+      // 泡や粒（Points）の大きさも見た目の座標で決まるので、そのままだと100倍に見える
+      points = []; S.root.traverse(o => { const m = o.isPoints && o.material; if (m && m.sizeAttenuation && !points.some(([x]) => x === m)) points.push([m, m.size]); });
+      points.forEach(([m, sz]) => { m.size = sz / 100; });
       pass = false; S.root.visible = true;
       S.onAR && S.onAR(true);
       restore(); scaleFog();
@@ -60,6 +63,7 @@ export function createWalk({ renderer, scene, cam, dolly, space, view, say, over
     dolly.scale.setScalar(1); dolly.position.set(0, 0, 0); dolly.rotation.set(0, 0, 0);
     cam.near = 0.5; cam.far = 20000;
     lights.forEach(([l, d]) => { l.distance = d; });
+    points.forEach(([m, sz]) => { m.size = sz; }); points = [];
     if (S) { S.root.visible = true; S.onAR && S.onAR(false); }
     unscaleFog(); pass = false; restore();
     overlay.hidden = true;
